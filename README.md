@@ -11,7 +11,7 @@
 
 No accounts, no installs, no setup: just share the URL.
 
-**Try it: [livepad.dev](https://livepad.dev)** · **[Product manual](docs/MANUAL.md)**: architecture, flows, services, limits and tech stack
+**Try it: [livepad.dev](https://livepad.dev)** · **[Product manual](docs/MANUAL.md)**: architecture, flows, services, limits and tech stack · **[☁️ $0/month cloud architecture](#cloud-cost)**
 
 ## Using LivePad
 
@@ -53,6 +53,39 @@ Browser C ─┘    │                           ├─ WebSockets       │
 - Each note is a **Durable Object**: a single instance, somewhere in the world, that every viewer of that note connects to. It relays edits between them and stores the text in its own SQLite database.
 - Edits reach other viewers immediately, and are saved within 2 seconds, or right away when the last viewer leaves.
 - Idle notes **hibernate**, so they use no resources until someone opens them again.
+
+<a id="cloud-cost"></a>
+
+## ☁️ Cloud architecture and cost: $0 a month
+
+> **LivePad runs entirely on free plans.** The only recurring cost is the yearly domain. Free plans have hard limits, so there's no surprise bill.
+
+```mermaid
+flowchart LR
+    U["Users<br/>worldwide"] -- "HTTPS / WSS" --> CF
+    subgraph CF["Cloudflare edge (free plan)"]
+        direction TB
+        D["DNS + automatic HTTPS"] --> A["Static pages<br/>(free, unmetered)"]
+        D --> W["Worker<br/>Rust → WebAssembly"]
+        W --> O["Durable Object per note<br/>WebSockets + SQLite + alarms"]
+    end
+    G["GitHub<br/>repo + Actions CI/CD<br/>(free for public repos)"] -- "deploy" --> CF
+```
+
+| Item | Monthly cost |
+|---|---|
+| Cloudflare Workers, Durable Objects, static assets, DNS, HTTPS, bandwidth | **$0** |
+| GitHub repo, Actions CI/CD, Dependabot | **$0** |
+| **Total** | **$0 + yearly domain** |
+
+**Why it's this cheap:**
+- **Nothing to rent:** no servers, containers or database servers.
+- **Scales to zero:** WebSocket hibernation means idle notes use no compute.
+- **Free page loads:** pages are static assets, so they never run code.
+- **No egress fees:** Cloudflare doesn't charge for bandwidth.
+- **Code that respects the quotas:** keystrokes and saves are batched, reconnects back off, and unused notes are deleted after 7 days.
+
+If it ever outgrows the free plan, the paid plan starts at $5 a month with no code changes. See the full breakdown, capacity estimates and a comparison with VPS, AWS Lambda and container hosting in **[the manual: Cloud architecture and cost](docs/MANUAL.md#11-cloud-architecture-and-cost)**.
 
 ## Running it yourself
 

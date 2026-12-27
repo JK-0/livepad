@@ -10,7 +10,7 @@ A complete guide to what LivePad is, how it works, what it runs on, and how to b
 | **Version** | 0.3.0 (Cloudflare Workers + Durable Objects) |
 | **Maintainer** | Jignesh Kotadiya ([@JK-0](https://github.com/JK-0)) |
 | **License** | MIT (code). The hosted service is covered by its [Terms](https://livepad.dev/terms) and [Privacy Policy](https://livepad.dev/privacy). |
-| **Last updated** | 27 December 2026 (CI/CD pipeline added) |
+| **Last updated** | 27 December 2026 (cloud architecture and cost section added) |
 
 The diagrams below use [Mermaid](https://mermaid.js.org), which GitHub renders automatically.
 
@@ -22,26 +22,27 @@ The diagrams below use [Mermaid](https://mermaid.js.org), which GitHub renders a
 2. [User workflow](#2-user-workflow)
 3. [System architecture](#3-system-architecture)
 4. [Request flows](#4-request-flows)
-   - 4.1 [Opening the site and creating a note](#41-opening-the-site-and-creating-a-note)
-   - 4.2 [Joining a note](#42-joining-a-note)
-   - 4.3 [Editing and live sync](#43-editing-and-live-sync)
-   - 4.4 [Leaving a note](#44-leaving-a-note)
-   - 4.5 [Reconnecting](#45-reconnecting)
+   - 4.1 [Opening the site and creating a note](#42-opening-the-site-and-creating-a-note)
+   - 4.2 [Joining a note](#43-joining-a-note)
+   - 4.3 [Editing and live sync](#44-editing-and-live-sync)
+   - 4.4 [Leaving a note](#45-leaving-a-note)
+   - 4.5 [Reconnecting](#46-reconnecting)
 5. [Note lifecycle: saving and 7-day cleanup](#5-note-lifecycle-saving-and-7-day-cleanup)
 6. [Code structure](#6-code-structure)
 7. [WebSocket protocol](#7-websocket-protocol)
 8. [Data model and storage](#8-data-model-and-storage)
 9. [Cloudflare services used](#9-cloudflare-services-used)
 10. [Resources and free-plan limits](#10-resources-and-free-plan-limits)
-11. [Tech stack and versions](#11-tech-stack-and-versions)
-12. [Build and deployment pipeline](#12-build-and-deployment-pipeline)
+11. [**Cloud architecture and cost**](#11-cloud-architecture-and-cost)
+12. [Tech stack and versions](#12-tech-stack-and-versions)
+13. [Build and deployment pipeline](#13-build-and-deployment-pipeline)
     - [CI/CD with GitHub Actions](#cicd-with-github-actions)
-13. [Configuration reference](#13-configuration-reference)
-14. [Operations](#14-operations)
-15. [Security and privacy](#15-security-and-privacy)
-16. [Limitations and roadmap](#16-limitations-and-roadmap)
-17. [Version history](#17-version-history)
-18. [Glossary](#18-glossary)
+14. [Configuration reference](#14-configuration-reference)
+15. [Operations](#15-operations)
+16. [Security and privacy](#16-security-and-privacy)
+17. [Limitations and roadmap](#17-limitations-and-roadmap)
+18. [Version history](#18-version-history)
+19. [Glossary](#19-glossary)
 
 ---
 
@@ -517,9 +518,130 @@ Quotas are from Cloudflare's pricing pages as of December 2026; check the [Durab
 
 ---
 
-## 11. Tech stack and versions
+## 11. Cloud architecture and cost
 
-### 11.1 Languages and runtime
+> **LivePad runs for $0 a month.** The only recurring cost is the yearly `livepad.dev` domain registration. Everything else is on free plans with hard limits, so there's no way to get a surprise bill.
+
+### 11.1 Cloud architecture
+
+```mermaid
+flowchart TB
+    subgraph USERS["Users worldwide"]
+        U1["Browser<br/>(India)"]
+        U2["Browser<br/>(Europe)"]
+        U3["Browser<br/>(US)"]
+    end
+
+    subgraph REG["Domain"]
+        NC["Namecheap<br/>registrar: livepad.dev"]
+    end
+
+    subgraph CF["Cloudflare: free plan, 300+ cities"]
+        direction TB
+        DNS["DNS<br/>nameservers for livepad.dev"]
+        TLS["Universal SSL<br/>automatic HTTPS certificate"]
+        subgraph EDGE["Nearest Cloudflare data center"]
+            AS["Workers Static Assets<br/>index.html, terms.html, privacy.html<br/>free, unmetered"]
+            WK["Worker (Rust → WebAssembly)<br/>/ws/&lt;code&gt; only"]
+        end
+        subgraph DOS["Durable Objects (SQLite backend)"]
+            DO1["NoteRoom 'abc123'<br/>WebSockets (hibernating)<br/>SQLite: the note<br/>Alarm: save / 7-day cleanup"]
+            DO2["NoteRoom 'x8C6yb…'"]
+        end
+    end
+
+    subgraph GH["GitHub: free for public repos"]
+        REPO["JK-0/livepad<br/>source code"]
+        ACT["GitHub Actions<br/>check → build → deploy → smoke test"]
+        DEP["Dependabot<br/>weekly updates"]
+        SP["GitHub Sponsors"]
+    end
+
+    NC -- "nameservers" --> DNS
+    U1 & U2 & U3 -- "HTTPS / WSS" --> DNS --> TLS --> EDGE
+    AS -. "page loads never run code" .- WK
+    WK -- "get_by_name(code)" --> DO1 & DO2
+    REPO --> ACT -- "wrangler deploy<br/>(scoped API token)" --> CF
+    DEP --> REPO
+```
+
+Every request is served from the Cloudflare data center closest to the visitor. Each note's Durable Object is created near the first person who opens it, and everyone else editing that note connects to it over Cloudflare's network.
+
+### 11.2 What it costs each month
+
+| Item | Provider | Plan | Monthly cost |
+|---|---|---|---|
+| Compute (Worker) | Cloudflare | Workers Free: 100,000 requests a day | **$0** |
+| Stateful rooms and storage | Cloudflare | Durable Objects on the Free plan (SQLite): 100,000 requests a day, 5 GB storage | **$0** |
+| Web pages | Cloudflare | Workers Static Assets: free and unmetered | **$0** |
+| DNS and HTTPS certificate | Cloudflare | Free plan, Universal SSL | **$0** |
+| Bandwidth (egress) | Cloudflare | No data-transfer charges | **$0** |
+| Source code, CI/CD, dependency updates | GitHub | Public repo: Actions and Dependabot are free | **$0** |
+| Donations | GitHub Sponsors | No platform fee for personal accounts | **$0** |
+| Domain `livepad.dev` | Namecheap | Yearly registration | The only cost |
+| **Total** | | | **$0 a month + domain** |
+
+### 11.3 Why this design is cost-effective
+
+| Design choice | What it saves |
+|---|---|
+| **Serverless, no machines** | No VM, container or database server to rent, patch, monitor or keep running around the clock |
+| **Scale to zero** with WebSocket Hibernation | An idle note uses no compute, even with browsers still connected. You only pay (on paid plans) while code actually runs. |
+| **Pages are static assets** | Page loads never run the Worker, so they're free and don't count toward any quota |
+| **Storage built into the compute** | Each Durable Object has its own SQLite, so there's no separate database service to pay for or connect to |
+| **Edge network included** | Global delivery, DNS and HTTPS come with Cloudflare. No CDN, load balancer or certificate costs. |
+| **No egress fees** | Cloudflare doesn't charge for data transfer, which is often the largest hidden cloud cost |
+| **Quota-aware code** | Keystrokes batched (150 ms), saves batched (2 s alarm), reconnect backoff with jitter. Each saves 10–100× the requests a naive version would use. |
+| **Automatic cleanup** | Notes unused for 7 days are deleted, so storage never grows without limit |
+| **Hard limits on the free plan** | Going over a limit makes requests fail until the daily reset. **You can't be billed.** |
+| **Free CI/CD** | A public repo gets unlimited standard GitHub Actions minutes |
+
+### 11.4 Compared with other ways to host it
+
+Rough monthly cost for a small app like this, at hobby traffic:
+
+| Architecture | Monthly cost | Trade-offs |
+|---|---|---|
+| **Cloudflare Workers + Durable Objects (this)** | **$0** | Global, no servers, built-in storage, hard free limits |
+| Always-on VPS (smallest paid plans) | About $4–6 | One region; you manage the OS, TLS, updates, backups and uptime |
+| Free-tier VM (e.g. GCP e2-micro) | $0 | One small VM in one US region; you manage everything; one machine is a single point of failure |
+| AWS Lambda + API Gateway WebSockets + DynamoDB | Low, but metered per message and connection-minute | Stateless functions need a database for rooms; more moving parts; the free tier for new accounts is limited |
+| Managed container platforms | Often $5+, or sleep when idle on free plans | Sleeping instances drop WebSocket connections; persistent storage usually costs extra |
+
+### 11.5 How much traffic the free plan handles
+
+The tightest daily limits are **Durable Object requests (100,000)** and **SQLite rows written (100,000)**. Rough capacity per day, counting each incoming WebSocket message as one request (the conservative case):
+
+| Usage pattern | Requests per visit | Free capacity per day |
+|---|---|---|
+| Open a note, read, a few edits (≈ 10 batched messages) | ≈ 12 | **≈ 8,000 visits** |
+| 5 minutes of steady typing (≈ 300 batched messages) | ≈ 300 | **≈ 300 sessions** |
+| Saves while typing (2 rows per 2-second window) | ≈ 300 rows per 5 min | ≈ 300 sessions (rows written) |
+
+If Cloudflare applies its 20:1 billing ratio for incoming WebSocket messages to the free quota, as it does for paid billing, typing capacity is up to **20× higher**. Page loads are unlimited in every case. For a portfolio project and everyday use, that's plenty.
+
+### 11.6 If it outgrows the free plan
+
+The **Workers Paid plan** has a **$5 monthly minimum**, which includes:
+
+| Included per month | Amount | Beyond that |
+|---|---|---|
+| Worker requests | 10 million | $0.30 per million |
+| Durable Object requests | 1 million | $0.15 per million |
+| SQLite rows written | 50 million | $1.00 per million |
+| SQLite rows read | 25 billion | $0.001 per million |
+| SQLite storage | 5 GB-month | $0.20 per GB-month |
+| Egress | No charge | No charge |
+
+**Example:** at 3 million Durable Object requests a month, about the free plan's daily limit used every day, the bill would be $5 + 2 million × $0.15 per million ≈ **$5.30 a month**. Moving to the paid plan needs no code changes.
+
+*Prices are from Cloudflare's and GitHub's pricing pages as of December 2026; check them for current numbers.*
+
+---
+
+## 12. Tech stack and versions
+
+### 12.1 Languages and runtime
 
 | Layer | Technology | Version |
 |---|---|---|
@@ -529,7 +651,7 @@ Quotas are from Cloudflare's pricing pages as of December 2026; check the [Durab
 | Frontend | HTML, CSS, plain JavaScript | No framework, no build step |
 | Storage | SQLite inside Durable Objects | Managed by Cloudflare |
 
-### 11.2 Rust crates (from `Cargo.lock`)
+### 12.2 Rust crates (from `Cargo.lock`)
 
 | Crate | Version | Role |
 |---|---|---|
@@ -544,7 +666,7 @@ Quotas are from Cloudflare's pricing pages as of December 2026; check the [Durab
 | `serde_json` | 1.0.157 | JSON for protocol messages |
 | `serde-wasm-bindgen` | 0.6.5 | Serde ↔ JavaScript values (socket attachments, SQL rows) |
 
-### 11.3 Build and deploy tools
+### 12.3 Build and deploy tools
 
 | Tool | Version | Role |
 |---|---|---|
@@ -560,7 +682,7 @@ Quotas are from Cloudflare's pricing pages as of December 2026; check the [Durab
 | `Swatinem/rust-cache` | v2 | Cache the Rust build and `worker-build` |
 | Dependabot | — | Weekly dependency update PRs |
 
-### 11.4 Release build settings (`Cargo.toml`)
+### 12.4 Release build settings (`Cargo.toml`)
 
 | Setting | Value | Why |
 |---|---|---|
@@ -573,7 +695,7 @@ Output: about **255 KB** of WebAssembly, **302 KB** total upload (**81 KB** gzip
 
 ---
 
-## 12. Build and deployment pipeline
+## 13. Build and deployment pipeline
 
 Every deploy, whether GitHub Actions runs it (the normal way, see [CI/CD](#cicd-with-github-actions)) or you run it by hand, goes through these steps:
 
@@ -637,7 +759,7 @@ flowchart TD
 
 1. Work on a branch and open a pull request. The checks run and report on the PR.
 2. Merge to `main`. The pipeline deploys and smoke-tests livepad.dev, usually within about 6 minutes.
-3. If the smoke test fails, the workflow run turns red. Roll back with `npx wrangler rollback` (see [Operations](#14-operations)), then fix forward.
+3. If the smoke test fails, the workflow run turns red. Roll back with `npx wrangler rollback` (see [Operations](#15-operations)), then fix forward.
 
 **Rotating the deploy token:** create a new token with the same permissions, update the `CLOUDFLARE_API_TOKEN` secret under the repo's **Settings → Secrets and variables → Actions**, then delete the old token in Cloudflare.
 
@@ -660,7 +782,7 @@ flowchart LR
 
 ---
 
-## 13. Configuration reference
+## 14. Configuration reference
 
 ### `wrangler.toml`
 
@@ -696,7 +818,7 @@ flowchart LR
 
 ---
 
-## 14. Operations
+## 15. Operations
 
 | Task | Command or place |
 |---|---|
@@ -740,7 +862,7 @@ The pipeline's smoke test checks most of these automatically after every deploy.
 
 ---
 
-## 15. Security and privacy
+## 16. Security and privacy
 
 | Topic | How LivePad handles it |
 |---|---|
@@ -757,7 +879,7 @@ The pipeline's smoke test checks most of these automatically after every deploy.
 
 ---
 
-## 16. Limitations and roadmap
+## 17. Limitations and roadmap
 
 ### Known limitations
 
@@ -779,7 +901,7 @@ The pipeline's smoke test checks most of these automatically after every deploy.
 
 ---
 
-## 17. Version history
+## 18. Version history
 
 | Version | Git | Highlights |
 |---|---|---|
@@ -789,7 +911,7 @@ The pipeline's smoke test checks most of these automatically after every deploy.
 
 ---
 
-## 18. Glossary
+## 19. Glossary
 
 | Term | Meaning |
 |---|---|
