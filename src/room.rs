@@ -10,6 +10,10 @@
 //!   room is unloaded from memory and costs no duration.
 //! - Edits are relayed right away, but saved at most once every
 //!   [`SAVE_DELAY`] via an alarm, which keeps SQLite row writes low.
+//!
+//! Cleanup: when the last viewer leaves, the room notes the time and sets an
+//! alarm for [`DEFAULT_NOTE_TTL`] (7 days) later. If nobody has opened the
+//! note by then, the alarm deletes all of the room's storage.
 
 use std::{
     cell::{Cell, RefCell},
@@ -24,6 +28,13 @@ use crate::protocol::{MAX_NOTE_BYTES, ServerMsg};
 /// How long after an edit the note is saved.
 const SAVE_DELAY: Duration = Duration::from_secs(2);
 
+/// How long a note is kept after its last viewer leaves. Override with the
+/// `NOTE_TTL_SECONDS` variable (e.g. `wrangler dev --var NOTE_TTL_SECONDS:10`).
+const DEFAULT_NOTE_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+/// Storage key for the time (Unix ms) the last viewer left.
+const LAST_SEEN_KEY: &str = "last_seen";
+
 #[durable_object]
 pub struct NoteRoom {
     state: State,
@@ -34,6 +45,8 @@ pub struct NoteRoom {
     dirty: Cell<bool>,
     /// True while a save alarm is scheduled, so we don't schedule it twice.
     alarm_pending: Cell<bool>,
+    /// How long to keep the note once nobody is viewing it.
+    ttl: Duration,
 }
 
 #[derive(Deserialize)]
@@ -41,23 +54,25 @@ struct NoteRow {
     text: String,
 }
 
+#[derive(Deserialize)]
+struct TableRow {
+    #[allow(dead_code)]
+    name: String,
+}
+
 impl DurableObject for NoteRoom {
-    fn new(state: State, _env: Env) -> Self {
-        // Each room has its own database holding a single row.
-        if let Err(err) = state.storage().sql().exec(
-            "CREATE TABLE IF NOT EXISTS note (
-                id   INTEGER PRIMARY KEY CHECK (id = 1),
-                text TEXT NOT NULL
-            )",
-            None,
-        ) {
-            console_error!("could not create note table: {err}");
-        }
+    fn new(state: State, env: Env) -> Self {
+        let ttl = env
+            .var("NOTE_TTL_SECONDS")
+            .ok()
+            .and_then(|v| v.to_string().parse().ok())
+            .map_or(DEFAULT_NOTE_TTL, Duration::from_secs);
         NoteRoom {
             state,
             text: RefCell::new(None),
             dirty: Cell::new(false),
             alarm_pending: Cell::new(false),
+            ttl,
         }
     }
 
@@ -114,18 +129,50 @@ impl DurableObject for NoteRoom {
         _reason: String,
         _was_clean: bool,
     ) -> Result<()> {
-        self.leave(&ws)
+        self.leave(&ws).await
     }
 
     async fn websocket_error(&self, ws: WebSocket, _error: Error) -> Result<()> {
-        self.leave(&ws)
+        self.leave(&ws).await
     }
 
-    /// The save timer fired.
+    /// The alarm fired: either the save timer after an edit, or the cleanup
+    /// timer set when the last viewer left. One handler covers both, since
+    /// a Durable Object has a single alarm.
     async fn alarm(&self) -> Result<Response> {
         self.alarm_pending.set(false);
         self.save()?;
-        Response::ok("saved")
+
+        // Someone is here; `leave` sets the cleanup timer when they go.
+        if !self.state.get_websockets().is_empty() {
+            return Response::ok("saved");
+        }
+
+        let storage = self.state.storage();
+        let now = now_ms();
+        let ttl_ms = self.ttl.as_millis() as u64;
+        match storage.get::<u64>(LAST_SEEN_KEY).await? {
+            Some(last_seen) if now >= last_seen + ttl_ms => {
+                // Idle for the whole TTL: delete the note and all its storage.
+                storage.delete_all().await?;
+                *self.text.borrow_mut() = None;
+                self.dirty.set(false);
+                Response::ok("deleted")
+            }
+            Some(last_seen) => {
+                // Opened again since this timer was set: wait out the rest.
+                storage
+                    .set_alarm(Duration::from_millis(last_seen + ttl_ms - now))
+                    .await?;
+                Response::ok("rescheduled")
+            }
+            None => {
+                // No record of when it was last used; start the clock now
+                // rather than risk deleting a note that's still in use.
+                self.start_idle_timer().await?;
+                Response::ok("rescheduled")
+            }
+        }
     }
 }
 
@@ -135,17 +182,26 @@ impl NoteRoom {
         if let Some(text) = self.text.borrow().as_ref() {
             return Ok(text.clone());
         }
-        let rows: Vec<NoteRow> = self
-            .state
-            .storage()
-            .sql()
-            .exec("SELECT text FROM note WHERE id = 1", None)?
+        let sql = self.state.storage().sql();
+        // The table only exists once the note has been saved, so a note
+        // that was never written (or was cleaned up) has no storage at all.
+        let tables: Vec<TableRow> = sql
+            .exec(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'note'",
+                None,
+            )?
             .to_array()?;
-        let text = rows
-            .into_iter()
-            .next()
-            .map(|row| row.text)
-            .unwrap_or_default();
+        let text = if tables.is_empty() {
+            String::new()
+        } else {
+            let rows: Vec<NoteRow> = sql
+                .exec("SELECT text FROM note WHERE id = 1", None)?
+                .to_array()?;
+            rows.into_iter()
+                .next()
+                .map(|row| row.text)
+                .unwrap_or_default()
+        };
         *self.text.borrow_mut() = Some(text.clone());
         Ok(text)
     }
@@ -158,7 +214,16 @@ impl NoteRoom {
         let Some(text) = self.text.borrow().clone() else {
             return Ok(());
         };
-        self.state.storage().sql().exec(
+        let sql = self.state.storage().sql();
+        // Each room has its own database holding a single row.
+        sql.exec(
+            "CREATE TABLE IF NOT EXISTS note (
+                id   INTEGER PRIMARY KEY CHECK (id = 1),
+                text TEXT NOT NULL
+            )",
+            None,
+        )?;
+        sql.exec(
             "INSERT INTO note (id, text) VALUES (1, ?)
              ON CONFLICT(id) DO UPDATE SET text = excluded.text",
             vec![text.into()],
@@ -167,16 +232,28 @@ impl NoteRoom {
         Ok(())
     }
 
-    /// A browser disconnected: update everyone's viewer count, and save
-    /// straight away if it was the last one.
-    fn leave(&self, ws: &WebSocket) -> Result<()> {
+    /// A browser disconnected: update everyone's viewer count. If it was the
+    /// last one, save straight away and start the cleanup timer.
+    async fn leave(&self, ws: &WebSocket) -> Result<()> {
         let leaving = client_id(ws);
         let remaining = self.broadcast_viewers(leaving);
-        if remaining == 0 {
-            self.save()?;
-        }
         // Finish the closing handshake; it may already be closed.
         let _ = ws.close(Some(1000), Some("bye"));
+        if remaining == 0 {
+            self.save()?;
+            self.start_idle_timer().await?;
+        }
+        Ok(())
+    }
+
+    /// Records now as the last time the note was used, and sets the alarm to
+    /// clean it up after the TTL. This replaces any pending save alarm, which
+    /// is fine because callers save first.
+    async fn start_idle_timer(&self) -> Result<()> {
+        let storage = self.state.storage();
+        storage.put(LAST_SEEN_KEY, now_ms()).await?;
+        storage.set_alarm(self.ttl).await?;
+        self.alarm_pending.set(false);
         Ok(())
     }
 
@@ -202,6 +279,11 @@ impl NoteRoom {
             }
         }
     }
+}
+
+/// The current time as Unix milliseconds.
+fn now_ms() -> u64 {
+    Date::now().as_millis()
 }
 
 /// The ID stored on a socket by `fetch`, if any.

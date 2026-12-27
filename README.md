@@ -15,6 +15,7 @@ No accounts, no installs, no setup: just share the URL.
 Other things to know:
 
 - **Notes are saved automatically.** Close the tab, come back later with the same link, and your text is still there.
+- **Unused notes expire.** A note that nobody opens for **7 days** is deleted for good. Opening it resets the 7 days.
 - **The header shows who's there.** "live" means you're connected, and "2 viewers" means two tabs have the note open.
 - **If your connection drops,** the note shows "reconnecting…" and resumes on its own.
 - **To start fresh,** click **New note**.
@@ -24,6 +25,7 @@ Other things to know:
 ### Limits
 
 - A note can hold up to 512 KiB of text, which is roughly 500,000 characters.
+- Notes are deleted after 7 days without anyone opening them.
 - If two people type at exactly the same moment, the most recent change wins. This is rarely noticeable in normal use. See the [roadmap](#roadmap).
 
 ## How it works

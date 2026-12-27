@@ -62,6 +62,8 @@ Page loads never run the Worker (see `run_worker_first` in `wrangler.toml`). Sta
 - **WebSockets use the Hibernation API** (`state.accept_web_socket`). The runtime owns the sockets and calls `websocket_message` and `websocket_close` on the object, which lets an idle room be unloaded from memory without disconnecting anyone.
 - **The fields on the struct can reset at any time.** When a room wakes from hibernation, `new` runs again, so `text`, `dirty` and `alarm_pending` start over. Anything that must survive goes in SQLite or in a socket's attachment. Each socket stores its client ID with `serialize_attachment`, which is how a room skips the sender when relaying an edit.
 - **Saving:** an edit marks the room dirty and schedules an alarm 2 seconds later, if one isn't already pending. `alarm` writes the text. When the last viewer leaves, the text is written immediately.
+- **Cleanup after 7 days idle:** when the last viewer leaves, `start_idle_timer` stores the time as `last_seen` and moves the alarm to 7 days later. A Durable Object has only one alarm, so `alarm` handles both jobs: it saves first, then does nothing if anyone is connected, deletes all storage with `delete_all` if `last_seen` is at least 7 days old, and otherwise reschedules for the remaining time. The `note` table is created on first save, so a deleted or never-written note has no storage at all.
+- **Changing the expiry:** the 7 days is `DEFAULT_NOTE_TTL` in `room.rs`. Set the `NOTE_TTL_SECONDS` variable to override it, which is handy for testing: `npx wrangler dev --var NOTE_TTL_SECONDS:10`. If you change the expiry for livepad.dev, update `static/privacy.html` and `static/terms.html` too.
 - **Storage:** each room's SQLite database has a single table holding one row:
 
   ```sql
