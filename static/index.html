@@ -27,6 +27,9 @@
     a { color: inherit; font-size: 13px; }
     textarea { flex: 1; width: 100%; padding: 16px; border: none; outline: none; resize: none;
                background: var(--bg); color: var(--fg); font: 15px/1.5 ui-monospace, monospace; }
+    footer { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 8px 16px;
+             border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+    footer a { font-size: 12px; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -41,6 +44,14 @@
   </header>
   <div id="error" role="alert"></div>
   <textarea id="pad" placeholder="Start typing… anyone with this link sees it live." disabled></textarea>
+  <footer>
+    <span>© 2026 Jignesh Kotadiya</span>
+    <span>Maintained by <a href="https://github.com/JK-0">Jignesh Kotadiya</a></span>
+    <span class="spacer"></span>
+    <a href="/terms">Terms</a>
+    <a href="/privacy">Privacy</a>
+    <a href="https://github.com/JK-0/livepad">Source code</a>
+  </footer>
 
   <script>
     const CODE_LEN = 8;

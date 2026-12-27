@@ -3,6 +3,7 @@ name = "livepad"
 version = "0.3.0"
 edition = "2024"
 rust-version = "1.94"
+authors = ["Jignesh Kotadiya"]
 description = "A real-time shared notepad: open a link, type, and every device with that link sees it live."
 license = "MIT"
 repository = "https://github.com/JK-0/livepad"

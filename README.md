@@ -92,6 +92,10 @@ Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers the code la
 
 v1 and v2 were a standalone Axum + Tokio server. That version is kept in the [`v0.2.0` tag](https://github.com/JK-0/livepad/tree/v0.2.0).
 
+## Maintainer
+
+LivePad is created and maintained by **Jignesh Kotadiya** ([@JK-0](https://github.com/JK-0)).
+
 ## License
 
-[MIT](LICENSE)
+The code is released under the [MIT License](LICENSE). Use of the hosted service at livepad.dev is covered by its [Terms of Use](https://livepad.dev/terms) and [Privacy Policy](https://livepad.dev/privacy).

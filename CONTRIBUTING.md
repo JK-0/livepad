@@ -35,7 +35,9 @@ src/
 ├── room.rs       NoteRoom, the Durable Object: WebSockets, relaying edits, viewer counts, saving
 └── protocol.rs   Message format and code validation (no Cloudflare dependencies, so it's unit-tested)
 static/
-└── index.html    The whole frontend: HTML, CSS and plain JavaScript, with no build step
+├── index.html    The notepad: HTML, CSS and plain JavaScript, with no build step
+├── terms.html    Terms of Use for the hosted service
+└── privacy.html  Privacy Policy for the hosted service
 wrangler.toml     Cloudflare configuration: assets, Durable Object binding, migrations
 ```
 
@@ -45,6 +47,7 @@ wrangler.toml     Cloudflare configuration: assets, Durable Object binding, migr
 
 | Path | Handled by | Purpose |
 |---|---|---|
+| `/terms`, `/privacy` | Static assets | The legal pages (`terms.html`, `privacy.html`) |
 | `/`, `/<code>`, anything else | Static assets | Serves `index.html`. On `/`, the page picks a random 8-character code and redirects to it. |
 | `/ws/<code>` | `lib.rs` → `NoteRoom` | WebSocket for that note |
 
@@ -101,6 +104,7 @@ A client never receives its own edits back.
 - Keep each PR focused on one change, and describe what it does and why.
 - Update `README.md` if you change anything users or self-hosters see.
 - Update the protocol section above if you change WebSocket messages.
+- If you change what data LivePad stores or who can see it, update `static/privacy.html` too.
 - If you change the Durable Object class name or add a new class, add a new `[[migrations]]` entry in `wrangler.toml`. Never edit an existing one.
 - By contributing, you agree that your work is released under the project's [MIT license](LICENSE).
 
