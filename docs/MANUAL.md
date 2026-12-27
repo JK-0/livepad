@@ -60,6 +60,7 @@ The diagrams below use [Mermaid](https://mermaid.js.org), which GitHub renders a
 | Global | Runs on Cloudflare's worldwide network, close to every user. |
 | Free to host | Runs entirely within Cloudflare's free plan. |
 | Open source | MIT-licensed Rust code. |
+| Sponsorship | Optional support through [GitHub Sponsors](https://github.com/sponsors/JK-0). Payments are handled entirely by GitHub. |
 
 ### Who it's for
 
@@ -326,6 +327,8 @@ livepad/
 │   ├── index.html      Notepad UI (HTML + CSS + JS, no build step)
 │   ├── terms.html      Terms of Use
 │   └── privacy.html    Privacy Policy
+├── .github/
+│   └── FUNDING.yml     GitHub Sponsor button
 ├── docs/
 │   └── MANUAL.md       This manual
 ├── wrangler.toml       Cloudflare config: routes, assets, Durable Object binding, migrations
@@ -457,6 +460,8 @@ A note that was opened but never written has no `note` table at all. After clean
 **Turned off on purpose:** the `*.workers.dev` URL and preview URLs (`workers_dev = false`, `preview_urls = false`), so the site is only reachable on its own domain.
 
 **Not used:** KV, D1, R2, Pages, Queues, Cron Triggers.
+
+**Outside Cloudflare:** [GitHub Sponsors](https://github.com/sponsors/JK-0) for optional donations, linked from the footer and from `.github/FUNDING.yml` (the repository's Sponsor button). LivePad has no payment code of its own.
 
 ---
 
