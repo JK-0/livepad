@@ -1,4 +1,4 @@
-//! syncpad: a real-time shared notepad.
+//! LivePad: a real-time shared notepad.
 //!
 //! Open `/` to get a new note at `/<code>`. Everyone who opens the same
 //! URL sees the same text, and edits sync live over a WebSocket.
@@ -39,7 +39,7 @@ const CODE_LEN: usize = 8;
 async fn main() {
     // Configuration comes from environment variables, with local defaults.
     let port = env::var("PORT").unwrap_or_else(|_| "3000".into());
-    let db_url = env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite://syncpad.db".into());
+    let db_url = env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite://livepad.db".into());
 
     let pool = db::connect(&db_url)
         .await
@@ -68,7 +68,7 @@ async fn main() {
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
         .unwrap_or_else(|err| panic!("could not listen on {addr}: {err}"));
-    println!("syncpad running on http://localhost:{port} (database: {db_url})");
+    println!("livepad running on http://localhost:{port} (database: {db_url})");
 
     // Serve until Ctrl+C / SIGTERM, then save everything before exiting.
     tokio::select! {

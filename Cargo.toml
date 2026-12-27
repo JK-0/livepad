@@ -1,11 +1,11 @@
 [package]
-name = "syncpad"
+name = "livepad"
 version = "0.2.0"
 edition = "2024"
 rust-version = "1.94"
 description = "A real-time shared notepad: open a link, type, and every device with that link sees it live."
 license = "MIT"
-repository = "https://github.com/JK-0/syncpad"
+repository = "https://github.com/JK-0/livepad"
 readme = "README.md"
 keywords = ["notepad", "realtime", "websocket", "collaboration", "axum"]
 categories = ["web-programming::websocket"]

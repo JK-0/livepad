@@ -208,7 +208,7 @@ mod tests {
     /// A fresh database file in the system temp folder, unique per test.
     async fn test_db(name: &str) -> SqlitePool {
         let path =
-            std::env::temp_dir().join(format!("syncpad-test-{name}-{}.db", std::process::id()));
+            std::env::temp_dir().join(format!("livepad-test-{name}-{}.db", std::process::id()));
         let _ = std::fs::remove_file(&path);
         db::connect(&format!("sqlite://{}", path.display()))
             .await

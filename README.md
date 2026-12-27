@@ -1,12 +1,12 @@
-# syncpad
+# LivePad
 
 **A real-time shared notepad.** Open a link, start typing, and everyone who has the same link sees your text appear live, on any device, anywhere.
 
 No accounts, no installs, no setup: just share the URL.
 
-## Using syncpad
+## Using LivePad
 
-1. Open the site's home page. You're taken to a brand-new note with its own address, such as `https://your-syncpad-site/x8C6ybPO`.
+1. Open the site's home page. You're taken to a brand-new note with its own address, such as `https://your-livepad-site/x8C6ybPO`.
 2. Type anything.
 3. Click **Copy link** and send it to someone, or open it on your phone. Everyone with the link sees changes as they happen.
 
@@ -17,7 +17,7 @@ Other things to know:
 - **If your connection drops,** the note shows "reconnecting…" and resumes on its own.
 - **To start fresh,** click **New note**.
 
-> **Privacy:** anyone who has a note's link can read and edit it. There are no passwords. Don't store passwords, keys, or other secrets in syncpad.
+> **Privacy:** anyone who has a note's link can read and edit it. There are no passwords. Don't store passwords, keys, or other secrets in LivePad.
 
 ### Limits
 
@@ -30,13 +30,13 @@ Other things to know:
 
 - [Rust](https://www.rust-lang.org/tools/install) 1.94 or newer.
 
-No separate database server is needed. syncpad stores notes in a single SQLite file that it creates for you.
+No separate database server is needed. LivePad stores notes in a single SQLite file that it creates for you.
 
 ### Start it
 
 ```bash
-git clone https://github.com/JK-0/syncpad.git
-cd syncpad
+git clone https://github.com/JK-0/livepad.git
+cd livepad
 cargo run --release
 ```
 
@@ -44,32 +44,32 @@ Open http://localhost:3000.
 
 ### Configuration
 
-syncpad is configured with environment variables:
+LivePad is configured with environment variables:
 
 | Variable | Default | Description |
 |---|---|---|
 | `PORT` | `3000` | Port to listen on (all network interfaces). |
-| `DATABASE_URL` | `sqlite://syncpad.db` | Where notes are stored. The file is created if it doesn't exist. |
+| `DATABASE_URL` | `sqlite://livepad.db` | Where notes are stored. The file is created if it doesn't exist. |
 
 Example:
 
 ```bash
-PORT=8080 DATABASE_URL=sqlite:///var/lib/syncpad/notes.db cargo run --release
+PORT=8080 DATABASE_URL=sqlite:///var/lib/livepad/notes.db cargo run --release
 ```
 
 ### Deploying
 
-`cargo build --release` produces a single binary at `target/release/syncpad`. The web page is built into it, so that file is all you need to copy to a server.
+`cargo build --release` produces a single binary at `target/release/livepad`. The web page is built into it, so that file is all you need to copy to a server.
 
-- **Save on shutdown:** on `Ctrl+C` or `SIGTERM`, syncpad saves all open notes before exiting. While running, it saves changes every 2 seconds.
-- **HTTPS:** put syncpad behind a reverse proxy such as Caddy or nginx for HTTPS. The proxy must allow WebSocket upgrades on `/ws/*`.
-- **Backups:** copy the database file. While the server is running, also copy the `-wal` file next to it, or use `sqlite3 syncpad.db ".backup backup.db"`.
+- **Save on shutdown:** on `Ctrl+C` or `SIGTERM`, LivePad saves all open notes before exiting. While running, it saves changes every 2 seconds.
+- **HTTPS:** put LivePad behind a reverse proxy such as Caddy or nginx for HTTPS. The proxy must allow WebSocket upgrades on `/ws/*`.
+- **Backups:** copy the database file. While the server is running, also copy the `-wal` file next to it, or use `sqlite3 livepad.db ".backup backup.db"`.
 
 ## How it works
 
 ```
 Browser A ─┐                                  ┌─ Browser C
-           ├── WebSocket ──  syncpad server  ──┤
+           ├── WebSocket ──  livepad server  ──┤
 Browser B ─┘             (one "room" per note) └─ ...
                                   │
                          SQLite (every 2 s)

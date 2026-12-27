@@ -1,13 +1,13 @@
-# Contributing to syncpad
+# Contributing to LivePad
 
 Thanks for your interest! This guide explains how the code is organized and what a pull request should include.
 
 ## Development setup
 
 ```bash
-git clone https://github.com/JK-0/syncpad.git
-cd syncpad
-cargo run        # starts on http://localhost:3000 and creates ./syncpad.db
+git clone https://github.com/JK-0/livepad.git
+cd livepad
+cargo run        # starts on http://localhost:3000 and creates ./livepad.db
 ```
 
 Open the same note in two browser windows to see syncing.
@@ -109,4 +109,4 @@ A client never receives its own edits back. If a client falls too far behind, th
 
 ## Reporting bugs and ideas
 
-Open an issue at https://github.com/JK-0/syncpad/issues. For a bug, include the steps to reproduce it, what you expected, what happened, and your browser and OS.
+Open an issue at https://github.com/JK-0/livepad/issues. For a bug, include the steps to reproduce it, what you expected, what happened, and your browser and OS.
