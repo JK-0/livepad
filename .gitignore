@@ -1,1 +1,10 @@
 /target
+
+# Local secrets, never commit
+secrets.txt
+.env
+
+# SQLite database created at runtime
+*.db
+*.db-shm
+*.db-wal

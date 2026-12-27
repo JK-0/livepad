@@ -15,10 +15,12 @@
     header { display: flex; align-items: center; gap: 12px; padding: 10px 16px;
              border-bottom: 1px solid var(--border); flex-wrap: wrap; }
     h1 { font-size: 18px; margin: 0; }
-    #code { color: var(--muted); font-family: monospace; }
+    #code, #viewers { color: var(--muted); font-size: 13px; }
+    #code { font-family: monospace; }
     #status { font-size: 13px; color: var(--muted); }
     #status::before { content: "●"; margin-right: 4px; color: var(--bad); }
     #status.online::before { color: var(--ok); }
+    #error { display: none; padding: 8px 16px; background: var(--bad); color: #fff; font-size: 14px; }
     .spacer { flex: 1; }
     button { padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px;
              background: transparent; color: var(--fg); cursor: pointer; }
@@ -32,19 +34,48 @@
     <h1>syncpad</h1>
     <span id="code"></span>
     <span id="status">connecting…</span>
+    <span id="viewers"></span>
     <span class="spacer"></span>
     <button id="copy">Copy link</button>
     <a href="/">New note</a>
   </header>
+  <div id="error" role="alert"></div>
   <textarea id="pad" placeholder="Start typing… anyone with this link sees it live." disabled></textarea>
 
   <script>
     const code = location.pathname.slice(1);
     const pad = document.getElementById("pad");
     const status = document.getElementById("status");
+    const viewers = document.getElementById("viewers");
+    const error = document.getElementById("error");
     document.getElementById("code").textContent = "/" + code;
 
     let ws;
+
+    function showError(message) {
+      error.textContent = message;
+      error.style.display = "block";
+      setTimeout(() => (error.style.display = "none"), 4000);
+    }
+
+    // Messages from the server are JSON: {"type": "text" | "viewers" | "error", ...}
+    function handleMessage(msg) {
+      switch (msg.type) {
+        case "text": {
+          // Another device changed the text: show it, keeping our cursor in place.
+          const { selectionStart, selectionEnd } = pad;
+          pad.value = msg.text;
+          pad.setSelectionRange(selectionStart, selectionEnd);
+          break;
+        }
+        case "viewers":
+          viewers.textContent = msg.count === 1 ? "1 viewer" : `${msg.count} viewers`;
+          break;
+        case "error":
+          showError(msg.message);
+          break;
+      }
+    }
 
     function connect() {
       const proto = location.protocol === "https:" ? "wss" : "ws";
@@ -56,22 +87,19 @@
         pad.disabled = false;
       };
 
-      // Another device changed the text: show it, keeping our cursor in place.
-      ws.onmessage = (event) => {
-        const { selectionStart, selectionEnd } = pad;
-        pad.value = event.data;
-        pad.setSelectionRange(selectionStart, selectionEnd);
-      };
+      ws.onmessage = (event) => handleMessage(JSON.parse(event.data));
 
       // Lost connection: retry after a short pause.
       ws.onclose = () => {
         status.textContent = "reconnecting…";
         status.className = "";
+        viewers.textContent = "";
         pad.disabled = true;
         setTimeout(connect, 1000);
       };
     }
 
+    // We send the whole text on every change; the server shares it with everyone else.
     pad.addEventListener("input", () => {
       if (ws.readyState === WebSocket.OPEN) ws.send(pad.value);
     });
