@@ -4,6 +4,8 @@
 
 No accounts, no installs, no setup: just share the URL.
 
+**Try it: [livepad.dev](https://livepad.dev)**
+
 ## Using LivePad
 
 1. Open the site's home page. You're taken to a brand-new note with its own address, such as `https://livepad.dev/x8C6ybPO`.

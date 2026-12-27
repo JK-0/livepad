@@ -5,6 +5,13 @@ name = "livepad"
 main = "build/worker/shim.mjs"
 compatibility_date = "2026-12-01"
 
+# Served on the custom domain (free, with automatic HTTPS) and on workers.dev.
+routes = [
+  { pattern = "livepad.dev", custom_domain = true },
+  { pattern = "www.livepad.dev", custom_domain = true },
+]
+workers_dev = true
+
 [build]
 command = "worker-build --release"
 
