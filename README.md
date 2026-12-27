@@ -67,17 +67,14 @@ Open http://localhost:8787 in two browser windows. This runs Cloudflare's local 
 
 ### Deploy to Cloudflare
 
-1. Create a free Cloudflare account.
-2. Run `npx wrangler login`, or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The token needs the **Edit Cloudflare Workers** template permissions.
-3. Run `npx wrangler deploy`.
+1. Create a free Cloudflare account, and add your domain to it.
+2. In `wrangler.toml`, replace `livepad.dev` and `www.livepad.dev` under `routes` with your own domain names.
+3. Run `npx wrangler login`, or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The token needs the **Edit Cloudflare Workers** template permissions.
+4. Run `npx wrangler deploy`.
 
-Your notepad is now live at `https://livepad.<your-subdomain>.workers.dev`.
+Your notepad is now live on your domain. The config turns off the `*.workers.dev` URL and preview URLs, so the site is only reachable there.
 
-**Custom domain:** add the domain to your Cloudflare account, then add this to `wrangler.toml` and deploy again:
-
-```toml
-routes = [{ pattern = "your-domain.com", custom_domain = true }]
-```
+**No custom domain?** Remove the `routes` block, and set `workers_dev = true` in `wrangler.toml`. Your notepad is then served at `https://livepad.<your-subdomain>.workers.dev`.
 
 ## Contributing
 

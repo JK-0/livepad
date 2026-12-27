@@ -5,12 +5,16 @@ name = "livepad"
 main = "build/worker/shim.mjs"
 compatibility_date = "2026-12-01"
 
-# Served on the custom domain (free, with automatic HTTPS) and on workers.dev.
+# Served only on the custom domains (free, with automatic HTTPS).
 routes = [
   { pattern = "livepad.dev", custom_domain = true },
   { pattern = "www.livepad.dev", custom_domain = true },
 ]
-workers_dev = true
+# Turn off the *.workers.dev URL and per-version preview URLs, so the site is
+# only reachable on the domains above. Set both to true if you deploy without
+# a custom domain.
+workers_dev = false
+preview_urls = false
 
 [build]
 command = "worker-build --release"
