@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>syncpad</title>
+  <style>
+    :root { --bg: #fafafa; --fg: #222; --muted: #888; --border: #ddd; --ok: #2a9d4b; --bad: #d64545; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #1a1a1a; --fg: #e6e6e6; --muted: #888; --border: #333; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; display: flex; flex-direction: column;
+           background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; }
+    header { display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+             border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+    h1 { font-size: 18px; margin: 0; }
+    #code { color: var(--muted); font-family: monospace; }
+    #status { font-size: 13px; color: var(--muted); }
+    #status::before { content: "●"; margin-right: 4px; color: var(--bad); }
+    #status.online::before { color: var(--ok); }
+    .spacer { flex: 1; }
+    button { padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px;
+             background: transparent; color: var(--fg); cursor: pointer; }
+    a { color: inherit; font-size: 13px; }
+    textarea { flex: 1; width: 100%; padding: 16px; border: none; outline: none; resize: none;
+               background: var(--bg); color: var(--fg); font: 15px/1.5 ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>syncpad</h1>
+    <span id="code"></span>
+    <span id="status">connecting…</span>
+    <span class="spacer"></span>
+    <button id="copy">Copy link</button>
+    <a href="/">New note</a>
+  </header>
+  <textarea id="pad" placeholder="Start typing… anyone with this link sees it live." disabled></textarea>
+
+  <script>
+    const code = location.pathname.slice(1);
+    const pad = document.getElementById("pad");
+    const status = document.getElementById("status");
+    document.getElementById("code").textContent = "/" + code;
+
+    let ws;
+
+    function connect() {
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      ws = new WebSocket(`${proto}://${location.host}/ws/${code}`);
+
+      ws.onopen = () => {
+        status.textContent = "live";
+        status.className = "online";
+        pad.disabled = false;
+      };
+
+      // Another device changed the text: show it, keeping our cursor in place.
+      ws.onmessage = (event) => {
+        const { selectionStart, selectionEnd } = pad;
+        pad.value = event.data;
+        pad.setSelectionRange(selectionStart, selectionEnd);
+      };
+
+      // Lost connection: retry after a short pause.
+      ws.onclose = () => {
+        status.textContent = "reconnecting…";
+        status.className = "";
+        pad.disabled = true;
+        setTimeout(connect, 1000);
+      };
+    }
+
+    pad.addEventListener("input", () => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(pad.value);
+    });
+
+    document.getElementById("copy").onclick = async (e) => {
+      await navigator.clipboard.writeText(location.href);
+      e.target.textContent = "Copied!";
+      setTimeout(() => (e.target.textContent = "Copy link"), 1500);
+    };
+
+    connect();
+  </script>
+</body>
+</html>
