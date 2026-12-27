@@ -8,3 +8,9 @@ secrets.txt
 *.db
 *.db-shm
 *.db-wal
+
+# Cloudflare build output and local dev state
+/build
+/node_modules
+.wrangler/
+.dev.vars

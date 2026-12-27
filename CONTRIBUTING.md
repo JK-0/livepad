@@ -4,85 +4,81 @@ Thanks for your interest! This guide explains how the code is organized and what
 
 ## Development setup
 
+You need Rust 1.94+, the WebAssembly target, `worker-build`, and Node.js 20+:
+
 ```bash
+rustup target add wasm32-unknown-unknown
+cargo install worker-build
+
 git clone https://github.com/JK-0/livepad.git
 cd livepad
-cargo run        # starts on http://localhost:3000 and creates ./livepad.db
+npx wrangler dev     # builds, then serves on http://localhost:8787
 ```
 
-Open the same note in two browser windows to see syncing.
+`wrangler dev` runs Cloudflare's runtime locally, including Durable Objects and their SQLite storage, so you don't need an account. It rebuilds automatically when you save a file. Open the same note in two browser windows to see syncing.
 
 Before opening a pull request, run:
 
 ```bash
-cargo fmt                       # format
-cargo clippy --all-targets      # lint; please fix all warnings
-cargo test                      # run the tests
+cargo fmt                                                      # format
+cargo clippy --target wasm32-unknown-unknown -- -D warnings    # lint
+cargo test                                                     # unit tests
 ```
+
+Then try your change in `wrangler dev`.
 
 ## Project layout
 
 ```
 src/
-├── main.rs    Configuration, HTTP routes, startup and graceful shutdown
-├── ws.rs      One WebSocket connection: relays messages between a browser and its room
-├── state.rs   Open notes ("rooms") in memory, viewer counts, periodic saving
-└── db.rs      SQLite storage (the `notes` table)
+├── lib.rs        Worker entry point: validates /ws/<code> and forwards it to the note's Durable Object
+├── room.rs       NoteRoom, the Durable Object: WebSockets, relaying edits, viewer counts, saving
+└── protocol.rs   Message format and code validation (no Cloudflare dependencies, so it's unit-tested)
 static/
-└── index.html The whole frontend: HTML, CSS and plain JavaScript, with no build step
+└── index.html    The whole frontend: HTML, CSS and plain JavaScript, with no build step
+wrangler.toml     Cloudflare configuration: assets, Durable Object binding, migrations
 ```
-
-`index.html` is embedded into the binary with `include_str!`, so you must rebuild after changing it.
 
 ## Architecture
 
-### Routes
+### Requests
 
-| Route | Handler | Purpose |
+| Path | Handled by | Purpose |
 |---|---|---|
-| `GET /` | `main::new_note` | Redirects to a new random 8-character code |
-| `GET /{code}` | `main::note_page` | Serves `index.html` |
-| `GET /ws/{code}` | `ws::ws_handler` | Upgrades to a WebSocket for that note |
+| `/`, `/<code>`, anything else | Static assets | Serves `index.html`. On `/`, the page picks a random 8-character code and redirects to it. |
+| `/ws/<code>` | `lib.rs` → `NoteRoom` | WebSocket for that note |
 
-A code must be 1–32 ASCII letters or digits. Anything else gets a `404`.
+A code must be 1–32 ASCII letters or digits. The server checks this in `protocol::is_valid_code`, and the page checks the same rule in JavaScript.
 
-### State
+Page loads never run the Worker (see `run_worker_first` in `wrangler.toml`). Static assets are free and unmetered on Cloudflare, so only WebSocket traffic counts toward Worker limits.
 
-`AppState` (in `state.rs`) is cloned into every request. All clones share:
+### `NoteRoom`, one Durable Object per note
 
-- `rooms: Arc<Mutex<HashMap<String, Room>>>`: one `Room` per open note, holding its text, viewer count, a `dirty` flag, and a `tokio::sync::broadcast` channel.
-- A connection ID counter, used so a client doesn't receive its own edits back.
-- The SQLite connection pool.
+`env.durable_object("NOTES").get_by_name(code)` always returns the same object for the same code, worldwide. That object is the single source of truth for the note.
 
-Rules to follow when changing `state.rs`:
+- **WebSockets use the Hibernation API** (`state.accept_web_socket`). The runtime owns the sockets and calls `websocket_message` and `websocket_close` on the object, which lets an idle room be unloaded from memory without disconnecting anyone.
+- **The fields on the struct can reset at any time.** When a room wakes from hibernation, `new` runs again, so `text`, `dirty` and `alarm_pending` start over. Anything that must survive goes in SQLite or in a socket's attachment. Each socket stores its client ID with `serialize_attachment`, which is how a room skips the sender when relaying an edit.
+- **Saving:** an edit marks the room dirty and schedules an alarm 2 seconds later, if one isn't already pending. `alarm` writes the text. When the last viewer leaves, the text is written immediately.
+- **Storage:** each room's SQLite database has a single table holding one row:
 
-1. **Never hold the `Mutex` across an `.await`.** It's a `std::sync::Mutex`, and holding it while waiting would block every other connection. Copy out what you need, drop the lock, then await.
-2. **Every `join` must be paired with a `leave`.** `ws::handle_socket` guarantees this. Keep that guarantee if you restructure it, or viewer counts will drift.
+  ```sql
+  CREATE TABLE note (id INTEGER PRIMARY KEY CHECK (id = 1), text TEXT NOT NULL);
+  ```
 
-### Lifecycle of a note
+### Staying within the free plan
 
-1. **First viewer joins:** `AppState::join` loads the text from SQLite, or uses an empty string, and creates the room.
-2. **Someone types:** `AppState::edit` updates the text, marks the room `dirty`, and broadcasts it.
-3. **Every 2 seconds:** `AppState::flush` saves dirty rooms in one transaction, then removes rooms with no viewers and no unsaved changes. If the save fails, rooms are marked dirty again and retried.
-4. **Shutdown (`Ctrl+C` or `SIGTERM`):** one final `flush` runs before the process exits.
+The free plan has daily caps on Durable Object requests and SQLite row writes. Keep these in mind:
 
-### Database
-
-One table, created on startup if missing:
-
-```sql
-CREATE TABLE notes (
-    code       TEXT PRIMARY KEY,
-    text       TEXT NOT NULL,
-    updated_at INTEGER NOT NULL   -- Unix timestamp, seconds
-);
-```
+- **Writes are the tightest limit.** Never write to SQLite on every message; keep saves batched behind the alarm.
+- **Incoming WebSocket messages count as requests.** Outgoing ones are free. The page batches keystrokes so it sends at most one message per 150 ms.
+- **Reconnects use exponential backoff with jitter,** so an outage doesn't turn into a reconnect storm.
+- **Don't use paid-only features,** such as key-value-backed Durable Objects or Cron Triggers beyond free limits.
 
 ## WebSocket protocol
 
-Connect to `ws://<host>/ws/<code>` (or `wss://` behind HTTPS).
+Connect to `wss://<host>/ws/<code>`, or `ws://localhost:8787/ws/<code>` locally.
 
-**Browser → server:** a text frame containing the note's **entire** new text. Frames over 512 KiB are rejected with an `error` message. Non-text frames are ignored.
+**Browser → server:** a text frame containing the note's **entire** new text. Frames over 512 KiB are rejected with an `error` message. Binary frames are ignored.
 
 **Server → browser:** JSON text frames, each with a `type`:
 
@@ -92,19 +88,20 @@ Connect to `ws://<host>/ws/<code>` (or `wss://` behind HTTPS).
 | `{"type":"viewers","count":2}` | Whenever someone joins or leaves, including yourself |
 | `{"type":"error","message":"..."}` | Your last message was rejected |
 
-A client never receives its own edits back. If a client falls too far behind, the server skips the backlog and sends the latest `text` and `viewers`.
+A client never receives its own edits back.
 
 ## Tests
 
-- Unit tests sit next to the code in `#[cfg(test)] mod tests` blocks.
-- `state.rs` tests run against a real SQLite file in the system temp folder, so no setup is needed.
-- New behavior should come with a test. Bug fixes should include a test that fails without the fix.
+- `cargo test` runs the unit tests in `protocol.rs` natively.
+- Durable Object behavior is tested end to end against `wrangler dev`: connect two WebSocket clients and check syncing, viewer counts, the size limit, and that text survives a restart of `wrangler dev`.
+- New pure logic belongs in `protocol.rs` or another Cloudflare-free module, so it can be unit-tested.
 
 ## Pull requests
 
 - Keep each PR focused on one change, and describe what it does and why.
-- Update `README.md` if you change anything users or self-hosters see, such as configuration, limits or behavior.
+- Update `README.md` if you change anything users or self-hosters see.
 - Update the protocol section above if you change WebSocket messages.
+- If you change the Durable Object class name or add a new class, add a new `[[migrations]]` entry in `wrangler.toml`. Never edit an existing one.
 - By contributing, you agree that your work is released under the project's [MIT license](LICENSE).
 
 ## Reporting bugs and ideas

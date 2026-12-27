@@ -6,7 +6,7 @@ No accounts, no installs, no setup: just share the URL.
 
 ## Using LivePad
 
-1. Open the site's home page. You're taken to a brand-new note with its own address, such as `https://your-livepad-site/x8C6ybPO`.
+1. Open the site's home page. You're taken to a brand-new note with its own address, such as `https://livepad.dev/x8C6ybPO`.
 2. Type anything.
 3. Click **Copy link** and send it to someone, or open it on your phone. Everyone with the link sees changes as they happen.
 
@@ -24,71 +24,71 @@ Other things to know:
 - A note can hold up to 512 KiB of text, which is roughly 500,000 characters.
 - If two people type at exactly the same moment, the most recent change wins. This is rarely noticeable in normal use. See the [roadmap](#roadmap).
 
-## Running your own server
+## How it works
+
+LivePad runs entirely on [Cloudflare Workers](https://developers.cloudflare.com/workers/), written in Rust and compiled to WebAssembly:
+
+```
+                         Cloudflare's global network
+Browser A ─┐    ┌───────────────────────────────────────────────┐
+           │    │  Static assets: index.html (any path)         │
+Browser B ─┼───▶│  Worker: /ws/<code>  ──▶  NoteRoom "<code>"   │
+           │    │                           (Durable Object)    │
+Browser C ─┘    │                           ├─ WebSockets       │
+                │                           └─ SQLite: the note │
+                └───────────────────────────────────────────────┘
+```
+
+- Each note is a **Durable Object**: a single instance, somewhere in the world, that every viewer of that note connects to. It relays edits between them and stores the text in its own SQLite database.
+- Edits reach other viewers immediately, and are saved within 2 seconds, or right away when the last viewer leaves.
+- Idle notes **hibernate**, so they use no resources until someone opens them again.
+
+## Running it yourself
+
+LivePad fits within Cloudflare's **free Workers plan**. Over a free limit, requests fail until the daily reset; you're never billed.
 
 ### Requirements
 
-- [Rust](https://www.rust-lang.org/tools/install) 1.94 or newer.
+- [Rust](https://www.rust-lang.org/tools/install) 1.94 or newer, with the WebAssembly target: `rustup target add wasm32-unknown-unknown`
+- [`worker-build`](https://crates.io/crates/worker-build): `cargo install worker-build`
+- [Node.js](https://nodejs.org) 20 or newer, which runs Cloudflare's `wrangler` CLI through `npx`
 
-No separate database server is needed. LivePad stores notes in a single SQLite file that it creates for you.
-
-### Start it
+### Run locally
 
 ```bash
 git clone https://github.com/JK-0/livepad.git
 cd livepad
-cargo run --release
+npx wrangler dev
 ```
 
-Open http://localhost:3000.
+Open http://localhost:8787 in two browser windows. This runs Cloudflare's local simulator, so no account is needed. Local notes are stored in `.wrangler/state/`.
 
-### Configuration
+### Deploy to Cloudflare
 
-LivePad is configured with environment variables:
+1. Create a free Cloudflare account.
+2. Run `npx wrangler login`, or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The token needs the **Edit Cloudflare Workers** template permissions.
+3. Run `npx wrangler deploy`.
 
-| Variable | Default | Description |
-|---|---|---|
-| `PORT` | `3000` | Port to listen on (all network interfaces). |
-| `DATABASE_URL` | `sqlite://livepad.db` | Where notes are stored. The file is created if it doesn't exist. |
+Your notepad is now live at `https://livepad.<your-subdomain>.workers.dev`.
 
-Example:
+**Custom domain:** add the domain to your Cloudflare account, then add this to `wrangler.toml` and deploy again:
 
-```bash
-PORT=8080 DATABASE_URL=sqlite:///var/lib/livepad/notes.db cargo run --release
+```toml
+routes = [{ pattern = "your-domain.com", custom_domain = true }]
 ```
-
-### Deploying
-
-`cargo build --release` produces a single binary at `target/release/livepad`. The web page is built into it, so that file is all you need to copy to a server.
-
-- **Save on shutdown:** on `Ctrl+C` or `SIGTERM`, LivePad saves all open notes before exiting. While running, it saves changes every 2 seconds.
-- **HTTPS:** put LivePad behind a reverse proxy such as Caddy or nginx for HTTPS. The proxy must allow WebSocket upgrades on `/ws/*`.
-- **Backups:** copy the database file. While the server is running, also copy the `-wal` file next to it, or use `sqlite3 livepad.db ".backup backup.db"`.
-
-## How it works
-
-```
-Browser A ─┐                                  ┌─ Browser C
-           ├── WebSocket ──  livepad server  ──┤
-Browser B ─┘             (one "room" per note) └─ ...
-                                  │
-                         SQLite (every 2 s)
-```
-
-Each open note is a room in memory. When someone types, their browser sends the new text, and the server shares it with everyone else in the room. A background task writes changed notes to SQLite. Notes nobody is viewing are removed from memory but stay saved on disk.
-
-Built with [Axum](https://github.com/tokio-rs/axum), [Tokio](https://tokio.rs) and [SQLx](https://github.com/launchbadge/sqlx).
 
 ## Contributing
 
-Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers the code layout, the WebSocket protocol, and how to run the tests.
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers the code layout, the WebSocket protocol, and how to test changes.
 
 ## Roadmap
 
 - [x] **v1:** live sync across devices
-- [x] **v2:** notes saved to SQLite, live viewer count, size limit, save on shutdown
-- [ ] **v3:** public deployment guide
+- [x] **v2:** notes saved to SQLite, live viewer count, size limit
+- [x] **v3:** moved to Cloudflare Workers + Durable Objects: global, serverless, and free to host
 - [ ] **v4:** conflict-free simultaneous editing with a CRDT (such as [`yrs`](https://github.com/y-crdt/y-crdt))
+
+v1 and v2 were a standalone Axum + Tokio server. That version is kept in the [`v0.2.0` tag](https://github.com/JK-0/livepad/tree/v0.2.0).
 
 ## License
 

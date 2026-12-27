@@ -1,19 +1,25 @@
 [package]
 name = "livepad"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.94"
 description = "A real-time shared notepad: open a link, type, and every device with that link sees it live."
 license = "MIT"
 repository = "https://github.com/JK-0/livepad"
+homepage = "https://livepad.dev"
 readme = "README.md"
-keywords = ["notepad", "realtime", "websocket", "collaboration", "axum"]
-categories = ["web-programming::websocket"]
+keywords = ["notepad", "realtime", "websocket", "cloudflare-workers", "durable-objects"]
+categories = ["web-programming::websocket", "wasm"]
+
+[lib]
+crate-type = ["cdylib"]
 
 [dependencies]
-axum = { version = "0.8.9", features = ["ws"] }
-rand = "0.10.5"
+worker = "0.10.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite"] }
-tokio = { version = "1.55.0", features = ["full"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1

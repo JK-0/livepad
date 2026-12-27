@@ -43,6 +43,18 @@
   <textarea id="pad" placeholder="Start typing… anyone with this link sees it live." disabled></textarea>
 
   <script>
+    const CODE_LEN = 8;
+    const SEND_INTERVAL_MS = 150; // send at most one update per 150 ms while typing
+    const MAX_RETRY_MS = 30000;
+
+    // "/" means "make me a new note": pick a random code and go there.
+    if (location.pathname === "/") {
+      const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+      const bytes = crypto.getRandomValues(new Uint8Array(CODE_LEN));
+      const newCode = Array.from(bytes, (b) => chars[b % chars.length]).join("");
+      location.replace("/" + newCode);
+    }
+
     const code = location.pathname.slice(1);
     const pad = document.getElementById("pad");
     const status = document.getElementById("status");
@@ -51,6 +63,7 @@
     document.getElementById("code").textContent = "/" + code;
 
     let ws;
+    let retryMs = 1000;
 
     function showError(message) {
       error.textContent = message;
@@ -82,6 +95,7 @@
       ws = new WebSocket(`${proto}://${location.host}/ws/${code}`);
 
       ws.onopen = () => {
+        retryMs = 1000;
         status.textContent = "live";
         status.className = "online";
         pad.disabled = false;
@@ -89,19 +103,27 @@
 
       ws.onmessage = (event) => handleMessage(JSON.parse(event.data));
 
-      // Lost connection: retry after a short pause.
+      // Lost connection: retry, waiting longer each time (up to 30 s) so a
+      // server outage isn't hammered by every open tab at once.
       ws.onclose = () => {
         status.textContent = "reconnecting…";
         status.className = "";
         viewers.textContent = "";
         pad.disabled = true;
-        setTimeout(connect, 1000);
+        setTimeout(connect, retryMs * (0.5 + Math.random()));
+        retryMs = Math.min(retryMs * 2, MAX_RETRY_MS);
       };
     }
 
-    // We send the whole text on every change; the server shares it with everyone else.
-    pad.addEventListener("input", () => {
+    // We send the whole text, but at most once per SEND_INTERVAL_MS: a burst
+    // of keystrokes becomes one message. The server shares it with everyone else.
+    let sendTimer = null;
+    function sendNow() {
+      sendTimer = null;
       if (ws.readyState === WebSocket.OPEN) ws.send(pad.value);
+    }
+    pad.addEventListener("input", () => {
+      if (sendTimer === null) sendTimer = setTimeout(sendNow, SEND_INTERVAL_MS);
     });
 
     document.getElementById("copy").onclick = async (e) => {
@@ -110,7 +132,13 @@
       setTimeout(() => (e.target.textContent = "Copy link"), 1500);
     };
 
-    connect();
+    // Codes are 1–32 letters or digits (same rule as the server).
+    if (/^[A-Za-z0-9]{1,32}$/.test(code)) {
+      connect();
+    } else if (location.pathname !== "/") {
+      status.textContent = "invalid link";
+      showError("This isn't a valid note link. Click “New note” to start one.");
+    }
   </script>
 </body>
 </html>
