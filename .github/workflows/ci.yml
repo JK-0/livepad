@@ -1,0 +1,103 @@
+name: CI/CD
+
+# On every push and pull request: format check, lint, unit tests, and a full
+# Worker build (dry run, no credentials needed).
+# On a push to main, once those pass: deploy to Cloudflare, then smoke-test
+# https://livepad.dev.
+#
+# Deploying needs two repository secrets (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN   a scoped API token: Workers Scripts Edit + Account Settings Read
+#                          (account), Workers Routes Edit + DNS Edit + Zone Read (livepad.dev)
+#   CLOUDFLARE_ACCOUNT_ID  the Cloudflare account ID
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  WORKER_BUILD_VERSION: 0.10.0
+  WRANGLER_VERSION: 4.172.1
+  NODE_VERSION: 22
+
+jobs:
+  check:
+    name: Check and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Lint
+        run: cargo clippy --target wasm32-unknown-unknown -- -D warnings
+
+      - name: Unit tests
+        run: cargo test
+
+      - name: Install worker-build
+        run: cargo install worker-build --version "$WORKER_BUILD_VERSION" --locked
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Build Worker (dry run)
+        run: npx --yes "wrangler@$WRANGLER_VERSION" deploy --dry-run --outdir dist
+
+  deploy:
+    name: Deploy to Cloudflare
+    needs: check
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://livepad.dev
+    # Never cancel a deploy halfway, and never run two at once.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install worker-build
+        run: cargo install worker-build --version "$WORKER_BUILD_VERSION" --locked
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Deploy
+        run: npx --yes "wrangler@$WRANGLER_VERSION" deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Smoke test https://livepad.dev
+        run: |
+          # Give the new version a moment to reach every Cloudflare location.
+          sleep 15
+          node scripts/smoke-test.mjs https://livepad.dev

@@ -327,7 +327,11 @@ livepad/
 │   ├── index.html      Notepad UI (HTML + CSS + JS, no build step)
 │   ├── terms.html      Terms of Use
 │   └── privacy.html    Privacy Policy
+├── scripts/
+│   └── smoke-test.mjs  Post-deploy check of pages and WebSocket sync
 ├── .github/
+│   ├── workflows/ci.yml  CI/CD pipeline (check, build, deploy, smoke test)
+│   ├── dependabot.yml  Weekly dependency update PRs
 │   └── FUNDING.yml     GitHub Sponsor button
 ├── docs/
 │   └── MANUAL.md       This manual
@@ -586,6 +590,39 @@ flowchart TD
     M --> N([Live worldwide in seconds])
 ```
 
+### CI/CD with GitHub Actions
+
+Deploys normally happen automatically from GitHub, defined in `.github/workflows/ci.yml`:
+
+```mermaid
+flowchart TD
+    A([Push or pull request]) --> B[Job: Check and build]
+    subgraph CHECK["Check and build: every push and PR"]
+        B --> C[cargo fmt --check]
+        C --> D["cargo clippy --target wasm32<br/>warnings are errors"]
+        D --> E[cargo test]
+        E --> F["wrangler deploy --dry-run<br/>full Worker build, no credentials"]
+    end
+    F --> G{Push to main?}
+    G -- "No: pull request" --> H([Done: checks reported on the PR])
+    G -- Yes --> I[Job: Deploy to Cloudflare]
+    subgraph DEPLOY["Deploy: main only, environment 'production'"]
+        I --> J["wrangler deploy<br/>CLOUDFLARE_API_TOKEN + ACCOUNT_ID secrets"]
+        J --> K["Smoke test livepad.dev<br/>pages + two-client WebSocket sync"]
+    end
+    K --> L([Live])
+```
+
+| Piece | Details |
+|---|---|
+| Triggers | Push to `main`, any pull request, or manual run ("Run workflow") |
+| Deploy credentials | GitHub secrets `CLOUDFLARE_API_TOKEN` (scoped: Workers Scripts Edit, Account Settings Read; Workers Routes Edit, DNS Edit and Zone Read on `livepad.dev` only) and `CLOUDFLARE_ACCOUNT_ID` |
+| Safety | Pull requests never receive secrets. Deploys never run in parallel and are never cancelled halfway. |
+| Pinned versions | worker-build 0.10.0, Wrangler 4.172.1, Node 22, stable Rust |
+| Caching | `Swatinem/rust-cache` caches the Rust build and the installed `worker-build` |
+| Smoke test | `scripts/smoke-test.mjs`: checks `/`, `/<code>`, `/terms`, `/privacy`, the 426 and 404 responses, and that two WebSocket clients sync |
+| Dependency updates | Dependabot opens weekly grouped PRs for Rust crates and GitHub Actions |
+
 ### Why the dashboard shows JavaScript
 
 Cloudflare's runtime always starts from a JavaScript module. `wasm-bindgen` generates a thin JS layer that receives each event (request, WebSocket message, alarm), converts the data, and calls your compiled Rust in `index_bg.wasm`. All the logic is in the `.wasm` file; the JS is regenerated on every build and is never edited by hand.
@@ -634,8 +671,8 @@ flowchart LR
 
 | Variable | Purpose |
 |---|---|
-| `CLOUDFLARE_API_TOKEN` | Scoped API token (recommended): "Edit Cloudflare Workers" + Zone DNS Edit for the domain |
-| `CLOUDFLARE_ACCOUNT_ID` | Account to deploy to |
+| `CLOUDFLARE_API_TOKEN` | Scoped API token: Workers Scripts Edit + Account Settings Read (account); Workers Routes Edit + DNS Edit + Zone Read (`livepad.dev`). Stored as a GitHub Actions secret for CI/CD. |
+| `CLOUDFLARE_ACCOUNT_ID` | Account to deploy to. Also a GitHub Actions secret. |
 
 `secrets.txt`, `.env`, `.dev.vars`, `/build`, `.wrangler/` and `*.db` are in `.gitignore`.
 
@@ -646,7 +683,9 @@ flowchart LR
 | Task | Command or place |
 |---|---|
 | Run locally | `npx wrangler dev` → http://localhost:8787 |
-| Deploy | `npx wrangler deploy` |
+| Deploy | Merge or push to `main` (GitHub Actions), or `npx wrangler deploy` by hand |
+| Pipeline runs | https://github.com/JK-0/livepad/actions |
+| Smoke test | `node scripts/smoke-test.mjs https://livepad.dev` |
 | Live logs | `npx wrangler tail` |
 | List versions | `npx wrangler deployments list` |
 | Roll back | `npx wrangler rollback` |

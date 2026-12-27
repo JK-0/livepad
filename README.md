@@ -1,5 +1,6 @@
 # LivePad
 
+[![CI/CD](https://github.com/JK-0/livepad/actions/workflows/ci.yml/badge.svg)](https://github.com/JK-0/livepad/actions/workflows/ci.yml)
 [![Live: livepad.dev](https://img.shields.io/badge/live-livepad.dev-2a9d4b)](https://livepad.dev)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-WebAssembly-orange?logo=rust)](https://www.rust-lang.org)
@@ -81,6 +82,8 @@ Open http://localhost:8787 in two browser windows. This runs Cloudflare's local 
 4. Run `npx wrangler deploy`.
 
 Your notepad is now live on your domain. The config turns off the `*.workers.dev` URL and preview URLs, so the site is only reachable there.
+
+**Automatic deploys:** the repository's GitHub Actions pipeline (`.github/workflows/ci.yml`) deploys every push to `main` once the checks pass. For your own fork, add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as repository secrets.
 
 **No custom domain?** Remove the `routes` block, and set `workers_dev = true` in `wrangler.toml`. Your notepad is then served at `https://livepad.<your-subdomain>.workers.dev`.
 

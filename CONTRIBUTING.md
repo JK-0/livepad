@@ -27,6 +27,26 @@ cargo test                                                     # unit tests
 
 Then try your change in `wrangler dev`.
 
+## Continuous integration and deployment
+
+GitHub Actions runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
+
+| When | What runs |
+|---|---|
+| Every push and pull request | `cargo fmt --check`, `cargo clippy` (WebAssembly target, warnings are errors), `cargo test`, and a full Worker build with `wrangler deploy --dry-run` |
+| Push to `main`, after the checks pass | `wrangler deploy` to Cloudflare, then `scripts/smoke-test.mjs` against https://livepad.dev |
+
+So **merging to `main` deploys to production.** Pull requests, including ones from forks, only run the checks and never see the deploy credentials.
+
+To run the smoke test yourself, against production or `wrangler dev`:
+
+```bash
+node scripts/smoke-test.mjs https://livepad.dev
+node scripts/smoke-test.mjs http://localhost:8787
+```
+
+Dependabot opens weekly pull requests for outdated Rust crates and GitHub Actions ([`.github/dependabot.yml`](.github/dependabot.yml)).
+
 ## Project layout
 
 ```
@@ -38,6 +58,11 @@ static/
 ├── index.html    The notepad: HTML, CSS and plain JavaScript, with no build step
 ├── terms.html    Terms of Use for the hosted service
 └── privacy.html  Privacy Policy for the hosted service
+scripts/
+└── smoke-test.mjs  Post-deploy check: pages respond, two WebSocket clients stay in sync
+.github/
+├── workflows/ci.yml  CI/CD pipeline
+└── dependabot.yml    Weekly dependency updates
 wrangler.toml     Cloudflare configuration: assets, Durable Object binding, migrations
 ```
 
