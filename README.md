@@ -1,5 +1,11 @@
 # LivePad
 
+[![Live: livepad.dev](https://img.shields.io/badge/live-livepad.dev-2a9d4b)](https://livepad.dev)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Rust](https://img.shields.io/badge/Rust-WebAssembly-orange?logo=rust)](https://www.rust-lang.org)
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20Durable%20Objects-f38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/durable-objects/)
+[![Sponsor](https://img.shields.io/badge/%E2%99%A5-Sponsor-db61a2?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/JK-0)
+
 **A real-time shared notepad.** Open a link, start typing, and everyone who has the same link sees your text appear live, on any device, anywhere.
 
 No accounts, no installs, no setup: just share the URL.
