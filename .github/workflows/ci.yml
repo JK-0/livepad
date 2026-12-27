@@ -10,10 +10,23 @@ name: CI/CD
 #                          (account), Workers Routes Edit + DNS Edit + Zone Read (livepad.dev)
 #   CLOUDFLARE_ACCOUNT_ID  the Cloudflare account ID
 
+# Docs-only changes skip the pipeline (and so don't redeploy).
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "LICENSE"
+      - ".github/FUNDING.yml"
+      - ".github/dependabot.yml"
   pull_request:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "LICENSE"
+      - ".github/FUNDING.yml"
+      - ".github/dependabot.yml"
   workflow_dispatch:
 
 permissions:

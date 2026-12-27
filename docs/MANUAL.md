@@ -10,7 +10,7 @@ A complete guide to what LivePad is, how it works, what it runs on, and how to b
 | **Version** | 0.3.0 (Cloudflare Workers + Durable Objects) |
 | **Maintainer** | Jignesh Kotadiya ([@JK-0](https://github.com/JK-0)) |
 | **License** | MIT (code). The hosted service is covered by its [Terms](https://livepad.dev/terms) and [Privacy Policy](https://livepad.dev/privacy). |
-| **Last updated** | 27 December 2026 |
+| **Last updated** | 27 December 2026 (CI/CD pipeline added) |
 
 The diagrams below use [Mermaid](https://mermaid.js.org), which GitHub renders automatically.
 
@@ -35,6 +35,7 @@ The diagrams below use [Mermaid](https://mermaid.js.org), which GitHub renders a
 10. [Resources and free-plan limits](#10-resources-and-free-plan-limits)
 11. [Tech stack and versions](#11-tech-stack-and-versions)
 12. [Build and deployment pipeline](#12-build-and-deployment-pipeline)
+    - [CI/CD with GitHub Actions](#cicd-with-github-actions)
 13. [Configuration reference](#13-configuration-reference)
 14. [Operations](#14-operations)
 15. [Security and privacy](#15-security-and-privacy)
@@ -465,7 +466,7 @@ A note that was opened but never written has no `note` table at all. After clean
 
 **Not used:** KV, D1, R2, Pages, Queues, Cron Triggers.
 
-**Outside Cloudflare:** [GitHub Sponsors](https://github.com/sponsors/JK-0) for optional donations, linked from the footer and from `.github/FUNDING.yml` (the repository's Sponsor button). LivePad has no payment code of its own.
+**Outside Cloudflare:** [GitHub Actions](https://github.com/JK-0/livepad/actions) builds, tests and deploys every push to `main` (see [CI/CD](#cicd-with-github-actions)). [GitHub Sponsors](https://github.com/sponsors/JK-0) for optional donations, linked from the footer and from `.github/FUNDING.yml` (the repository's Sponsor button). LivePad has no payment code of its own.
 
 ---
 
@@ -553,6 +554,11 @@ Quotas are from Cloudflare's pricing pages as of December 2026; check the [Durab
 | Wrangler | 4.172.1 | Cloudflare CLI: local dev, deploy, logs, rollback |
 | Node.js | 22.14.0 (20+ required) | Runs Wrangler through `npx` |
 | Git / GitHub | — | Source control and hosting |
+| GitHub Actions | `ubuntu-latest` runners | CI/CD: checks, build, deploy, smoke test |
+| `actions/checkout`, `actions/setup-node` | v4 | Check out code, install Node |
+| `dtolnay/rust-toolchain` | stable | Install Rust, the wasm32 target, rustfmt and clippy |
+| `Swatinem/rust-cache` | v2 | Cache the Rust build and `worker-build` |
+| Dependabot | — | Weekly dependency update PRs |
 
 ### 11.4 Release build settings (`Cargo.toml`)
 
@@ -568,6 +574,8 @@ Output: about **255 KB** of WebAssembly, **302 KB** total upload (**81 KB** gzip
 ---
 
 ## 12. Build and deployment pipeline
+
+Every deploy, whether GitHub Actions runs it (the normal way, see [CI/CD](#cicd-with-github-actions)) or you run it by hand, goes through these steps:
 
 ```mermaid
 flowchart TD
@@ -619,9 +627,19 @@ flowchart TD
 | Deploy credentials | GitHub secrets `CLOUDFLARE_API_TOKEN` (scoped: Workers Scripts Edit, Account Settings Read; Workers Routes Edit, DNS Edit and Zone Read on `livepad.dev` only) and `CLOUDFLARE_ACCOUNT_ID` |
 | Safety | Pull requests never receive secrets. Deploys never run in parallel and are never cancelled halfway. |
 | Pinned versions | worker-build 0.10.0, Wrangler 4.172.1, Node 22, stable Rust |
+| Skipped for docs | Pushes and PRs that only change Markdown, `docs/`, `LICENSE`, `FUNDING.yml` or `dependabot.yml` don't run the pipeline, so docs edits don't redeploy |
 | Caching | `Swatinem/rust-cache` caches the Rust build and the installed `worker-build` |
 | Smoke test | `scripts/smoke-test.mjs`: checks `/`, `/<code>`, `/terms`, `/privacy`, the 426 and 404 responses, and that two WebSocket clients sync |
 | Dependency updates | Dependabot opens weekly grouped PRs for Rust crates and GitHub Actions |
+| Where to watch | https://github.com/JK-0/livepad/actions, and the CI/CD badge in the README |
+
+**Releasing a change:**
+
+1. Work on a branch and open a pull request. The checks run and report on the PR.
+2. Merge to `main`. The pipeline deploys and smoke-tests livepad.dev, usually within about 6 minutes.
+3. If the smoke test fails, the workflow run turns red. Roll back with `npx wrangler rollback` (see [Operations](#14-operations)), then fix forward.
+
+**Rotating the deploy token:** create a new token with the same permissions, update the `CLOUDFLARE_API_TOKEN` secret under the repo's **Settings → Secrets and variables → Actions**, then delete the old token in Cloudflare.
 
 ### Why the dashboard shows JavaScript
 
@@ -696,6 +714,8 @@ flowchart LR
 
 ### Health checks after a deploy
 
+The pipeline's smoke test checks most of these automatically after every deploy. Run it by hand with `node scripts/smoke-test.mjs https://livepad.dev`.
+
 | Check | Expected |
 |---|---|
 | `https://livepad.dev/` | 200, notepad page |
@@ -713,6 +733,10 @@ flowchart LR
 | Error 1102 | CPU limit exceeded | Check recent code changes |
 | Note empty unexpectedly | Unused for 7+ days and cleaned up, or someone cleared it | Expected behavior |
 | Deploy fails: "externally managed DNS records" | Old A/CNAME records on the domain | Delete them in Cloudflare DNS |
+| Pipeline fails at Format or Lint | Code not formatted, or a clippy warning | Run `cargo fmt` and `cargo clippy --target wasm32-unknown-unknown -- -D warnings` locally, fix, push |
+| Pipeline fails at Deploy with an authentication error | `CLOUDFLARE_API_TOKEN` secret expired, revoked or missing a permission | Create a new scoped token and update the secret (see [CI/CD](#cicd-with-github-actions)) |
+| Pipeline fails at Smoke test | The new version is broken, or a daily limit was reached | Check the step's log; if the site is broken, `npx wrangler rollback`, then fix |
+| Docs change didn't trigger the pipeline | Expected: docs-only changes are skipped | Use **Run workflow** on the Actions tab to force a run |
 
 ---
 
@@ -728,7 +752,7 @@ flowchart LR
 | Hosting data | Cloudflare processes IPs and request metadata under its own privacy policy. |
 | Retention | Notes are deleted after 7 days without use. |
 | Transport | HTTPS and WSS only; `.dev` domains are HSTS-preloaded in browsers. |
-| Secrets | Deploy credentials live outside the repo and are git-ignored. |
+| Secrets | Deploy credentials live outside the repo and are git-ignored. CI/CD uses a scoped Cloudflare token stored as an encrypted GitHub secret. It can only deploy Workers and manage `livepad.dev`, and pull requests never receive it. |
 | Abuse | Free-plan limits cap the impact; the Terms allow removing abusive content. |
 
 ---
@@ -761,7 +785,7 @@ flowchart LR
 |---|---|---|
 | 0.1.0 | `5beab0f` | Axum + Tokio server; live sync over WebSockets; notes in memory |
 | 0.2.0 | tag `v0.2.0` | SQLite persistence, viewer count, 512 KiB limit, graceful shutdown, modules and tests |
-| 0.3.0 | `main` | Rewritten for Cloudflare Workers + Durable Objects; livepad.dev; Terms and Privacy; 7-day cleanup; workers.dev disabled |
+| 0.3.0 | `main` | Rewritten for Cloudflare Workers + Durable Objects; livepad.dev; Terms and Privacy; 7-day cleanup; workers.dev disabled; GitHub Sponsors; CI/CD with GitHub Actions and a post-deploy smoke test |
 
 ---
 
@@ -782,3 +806,5 @@ flowchart LR
 | **WebAssembly (WASM)** | A compact binary format that browsers and Workers run at near-native speed. Rust compiles to it. |
 | **Worker** | Code that runs on Cloudflare's network in response to requests. |
 | **Wrangler** | Cloudflare's command-line tool for Workers. |
+| **CI/CD** | Continuous integration and deployment: every change is checked automatically, and changes merged to `main` are deployed automatically. |
+| **Smoke test** | A quick check after a deploy that the main features still work. |

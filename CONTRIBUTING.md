@@ -36,6 +36,8 @@ GitHub Actions runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
 | Every push and pull request | `cargo fmt --check`, `cargo clippy` (WebAssembly target, warnings are errors), `cargo test`, and a full Worker build with `wrangler deploy --dry-run` |
 | Push to `main`, after the checks pass | `wrangler deploy` to Cloudflare, then `scripts/smoke-test.mjs` against https://livepad.dev |
 
+Changes that only touch Markdown files, `docs/`, `LICENSE`, `FUNDING.yml` or `dependabot.yml` skip the pipeline, so they don't redeploy. Use **Run workflow** on the Actions tab if you need a run anyway.
+
 So **merging to `main` deploys to production.** Pull requests, including ones from forks, only run the checks and never see the deploy credentials.
 
 To run the smoke test yourself, against production or `wrangler dev`:
