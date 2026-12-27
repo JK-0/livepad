@@ -1,6 +1,6 @@
 # Contributing to LivePad
 
-Thanks for your interest! This guide explains how the code is organized and what a pull request should include.
+Thanks for your interest! This guide explains how the code is organized and what a pull request should include. For diagrams of every flow, the Cloudflare services used and the full tech stack, see the [product manual](docs/MANUAL.md).
 
 ## Development setup
 

@@ -4,7 +4,7 @@
 
 No accounts, no installs, no setup: just share the URL.
 
-**Try it: [livepad.dev](https://livepad.dev)**
+**Try it: [livepad.dev](https://livepad.dev)** · **[Product manual](docs/MANUAL.md)**: architecture, flows, services, limits and tech stack
 
 ## Using LivePad
 
